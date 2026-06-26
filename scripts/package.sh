@@ -18,8 +18,6 @@ cp "$ROOT_DIR/NOTICE" "$BUILD_DIR/$UUID/"
 cp "$ROOT_DIR/README.md" "$BUILD_DIR/$UUID/"
 cp "$ROOT_DIR/schemas/org.gnome.shell.extensions.clipboard-decay.gschema.xml" "$BUILD_DIR/$UUID/schemas/"
 
-glib-compile-schemas "$BUILD_DIR/$UUID/schemas"
-
 rm -f "$ZIP_PATH"
 python3 - <<'PY' "$BUILD_DIR" "$UUID" "$ZIP_PATH"
 import os
