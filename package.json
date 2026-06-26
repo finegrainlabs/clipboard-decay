@@ -3,16 +3,9 @@
     "license": "GPL-2.0-or-later",
     "type": "module",
     "scripts": {
-        "test": "node --experimental-vm-modules --import ./tests/register.mjs node_modules/.bin/mocha 'tests/**/*.test.mjs'",
-        "coverage": "c8 --all --include='*.js' --exclude='tests/**' --reporter=text --reporter=html --reports-dir=.coverage npm test",
+        "test": "node --import ./tests/register.mjs --test ./tests/extension.test.mjs",
+        "coverage": "node --import ./tests/register.mjs --experimental-test-coverage --test ./tests/extension.test.mjs",
         "check:release": "node ./scripts/validate-release.mjs"
     },
-    "devDependencies": {
-        "c8": "^10.0.0",
-        "mocha": "^11.7.6"
-    },
-    "overrides": {
-        "serialize-javascript": "^7.0.4",
-        "diff": "^8.0.3"
-    }
+    "devDependencies": {}
 }

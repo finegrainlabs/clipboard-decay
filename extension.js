@@ -41,26 +41,26 @@ export default class ClipboardDecay extends Extension {
             this._sensitiveSourcesEnabled = true;
 
             this._loadDecaySettings();
-            this._settingsSignalIds = [
-                this._settings.connect(
-                    `changed::${ENABLE_GENERAL_TIMEOUT_KEY}`,
-                    () => {
-                        this._loadDecaySettings();
-                        this._clearArmedDecay();
-                    }),
-                this._settings.connect(
-                    `changed::${ENABLE_SENSITIVE_SOURCES_KEY}`,
-                    () => {
-                        this._loadDecaySettings();
-                        this._clearArmedDecay();
-                    }),
-                this._settings.connect(
-                    `changed::${SENSITIVE_SOURCES_KEY}`,
-                    () => this._loadDecaySettings()),
-                this._settings.connect(
-                    `changed::${DETECT_WINDOW_MODE_KEY}`,
-                    () => this._syncFocusCaptureMode()),
-            ];
+            const signalIds = [];
+            signalIds.push(this._settings.connect(
+                `changed::${ENABLE_GENERAL_TIMEOUT_KEY}`,
+                () => {
+                    this._loadDecaySettings();
+                    this._clearArmedDecay();
+                }));
+            signalIds.push(this._settings.connect(
+                `changed::${ENABLE_SENSITIVE_SOURCES_KEY}`,
+                () => {
+                    this._loadDecaySettings();
+                    this._clearArmedDecay();
+                }));
+            signalIds.push(this._settings.connect(
+                `changed::${SENSITIVE_SOURCES_KEY}`,
+                () => this._loadDecaySettings()));
+            signalIds.push(this._settings.connect(
+                `changed::${DETECT_WINDOW_MODE_KEY}`,
+                () => this._syncFocusCaptureMode()));
+            this._settingsSignalIds = signalIds;
 
             this._syncFocusCaptureMode();
 
@@ -118,7 +118,7 @@ export default class ClipboardDecay extends Extension {
     }
 
     _stopFocusCapture() {
-        if (this._focusCaptureSignalId !== null)
+        if (this._focusCaptureSignalId !== null && global.display)
             global.display.disconnect(this._focusCaptureSignalId);
 
         if (this._focusCaptureTimeoutId !== null)
@@ -143,7 +143,7 @@ export default class ClipboardDecay extends Extension {
     }
 
     _syncFocusCaptureMode() {
-        if (!this._settings || !global.display)
+        if (!this._settings)
             return;
 
         const detecting = this._settings.get_boolean?.(DETECT_WINDOW_MODE_KEY);
@@ -152,7 +152,7 @@ export default class ClipboardDecay extends Extension {
             return;
         }
 
-        if (this._focusCaptureSignalId !== null)
+        if (!global.display || this._focusCaptureSignalId !== null)
             return;
 
         this._focusCaptureIgnoreWindow = global.display.focus_window ?? null;
@@ -164,6 +164,7 @@ export default class ClipboardDecay extends Extension {
             30,
             () => {
                 this._settings.set_boolean?.(DETECT_WINDOW_MODE_KEY, false);
+                this._stopFocusCapture();
                 return GLib.SOURCE_REMOVE;
             }
         );
@@ -307,9 +308,10 @@ export default class ClipboardDecay extends Extension {
         }
         this._settingsSignalIds = null;
 
+        this._icon?.destroy();
+        this._icon = null;
         this._indicator?.destroy();
         this._indicator = null;
-        this._icon = null;
         this._selection = null;
         this._clipboard = null;
         this._settings = null;

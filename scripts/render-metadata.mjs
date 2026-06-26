@@ -59,7 +59,13 @@ function resolveVersionName() {
     }
 }
 
-const metadata = JSON.parse(fs.readFileSync(inputPath, 'utf8'));
+let metadata;
+try {
+    metadata = JSON.parse(fs.readFileSync(inputPath, 'utf8'));
+} catch (err) {
+    console.error(`Failed to parse ${inputPath}: ${err.message}`);
+    process.exit(1);
+}
 metadata['version-name'] = resolveVersionName();
 
 fs.mkdirSync(path.dirname(outputPath), {recursive: true});
