@@ -307,9 +307,10 @@ export default class ClipboardDecay extends Extension {
         }
         this._settingsSignalIds = null;
 
+        this._icon?.destroy();
+        this._icon = null;
         this._indicator?.destroy();
         this._indicator = null;
-        this._icon = null;
         this._selection = null;
         this._clipboard = null;
         this._settings = null;
