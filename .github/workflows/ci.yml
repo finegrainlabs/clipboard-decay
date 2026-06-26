@@ -27,9 +27,6 @@ jobs:
       - name: Install GLib tools
         run: sudo apt-get update && sudo apt-get install -y libglib2.0-bin
 
-      - name: Install dependencies
-        run: npm ci
-
       - name: Run unit tests
         run: npm test
 
@@ -41,12 +38,6 @@ jobs:
 
       - name: Validate schema compilation
         run: glib-compile-schemas --strict schemas
-
-      - name: Upload coverage artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: coverage-html
-          path: .coverage/
 
   package:
     runs-on: ubuntu-latest
@@ -90,7 +81,6 @@ jobs:
               'metadata.json',
               'prefs.js',
               'utils.js',
-              'schemas/gschemas.compiled',
               f"schemas/{metadata['settings-schema']}.gschema.xml",
           }
           forbidden_prefixes = (

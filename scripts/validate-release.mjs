@@ -72,12 +72,14 @@ ensure(fs.existsSync(schemaFile), 'schema XML filename matches settings-schema i
 
 if (fs.existsSync(schemaFile)) {
     const schemaText = fs.readFileSync(schemaFile, 'utf8');
-    const schemaMatch = schemaText.match(/<schema[^>]*id="([^"]+)"[^>]*path="([^"]+)"/);
+    const idMatch = schemaText.match(/<schema[^>]*\sid="([^"]+)"/);
+    const pathMatch = schemaText.match(/<schema[^>]*\spath="([^"]+)"/);
 
-    ensure(Boolean(schemaMatch), 'schema XML exposes id and path attributes');
+    ensure(Boolean(idMatch && pathMatch), 'schema XML exposes id and path attributes');
 
-    if (schemaMatch) {
-        const [, schemaId, schemaPath] = schemaMatch;
+    if (idMatch && pathMatch) {
+        const schemaId = idMatch[1];
+        const schemaPath = pathMatch[1];
         ensure(schemaId === metadata['settings-schema'], 'schema XML id matches settings-schema');
         ensure(schemaPath.startsWith('/org/gnome/shell/extensions/'), 'schema XML path uses org.gnome.shell.extensions base path');
     }

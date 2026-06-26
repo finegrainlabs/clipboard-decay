@@ -207,9 +207,9 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
         this._addImagePrefix(helperRow, null, 'system-search-symbolic');
         listGroup.add(helperRow);
 
-        listGroup._appRows = appCatalog.apps.map(app =>
-            this._createInstalledAppRow(settings, app, _));
-        for (const row of listGroup._appRows)
+        listGroup._cd = {appRows: appCatalog.apps.map(app =>
+            this._createInstalledAppRow(settings, app, _))};
+        for (const row of listGroup._cd.appRows)
             listGroup.add(row);
 
         scrolled.set_child(listGroup);
@@ -267,6 +267,7 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
             title: _('No window detected yet.'),
             visible: false,
         });
+        detectedRow._cd = {detectedIdentifier: ''};
         this._addImagePrefix(detectedRow, null, 'find-location-symbolic');
         const useDetectedButton = new Gtk.Button({
             label: _('Add App'),
@@ -317,7 +318,7 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
             detectedRow.visible = false;
             detectedRow.title = _('No window detected yet.');
             detectedRow.subtitle = '';
-            detectedRow._detectedIdentifier = '';
+            detectedRow._cd.detectedIdentifier = '';
             useDetectedButton.sensitive = false;
             this._setFeedback(feedbackRow, '');
             navigationView.pop();
@@ -335,7 +336,7 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
             detectedRow.visible = false;
             detectedRow.title = _('No window detected yet.');
             detectedRow.subtitle = '';
-            detectedRow._detectedIdentifier = '';
+            detectedRow._cd.detectedIdentifier = '';
             useDetectedButton.sensitive = false;
             addRow.set_text('');
             this._setFeedback(feedbackRow, '');
@@ -343,7 +344,7 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
         });
 
         useDetectedButton.connect('clicked', () => {
-            applyIdentifier(detectedRow._detectedIdentifier ?? '');
+            applyIdentifier(detectedRow._cd.detectedIdentifier ?? '');
         });
 
         addRow.connect('apply', () => {
@@ -380,17 +381,18 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
 
         browseButton.connect('clicked', () => dialog.present(window));
 
-        group._pickerDialog = dialog;
-        group._pickerFallbackPage = fallbackPage;
-        group._pickerFallbackNavRow = fallbackNavRow;
-        group._pickerSearchRow = searchRow;
-        group._pickerListGroup = listGroup;
-        group._pickerHelperRow = helperRow;
-
-        group._sourceRows = [];
-        group._emptyRow = emptyRow;
-        group._infoRow = infoRow;
-        group._browseRow = browseRow;
+        group._cd = {
+            pickerDialog: dialog,
+            pickerFallbackPage: fallbackPage,
+            pickerFallbackNavRow: fallbackNavRow,
+            pickerSearchRow: searchRow,
+            pickerListGroup: listGroup,
+            pickerHelperRow: helperRow,
+            sourceRows: [],
+            emptyRow,
+            infoRow,
+            browseRow,
+        };
 
         group.add(emptyRow);
         group.add(infoRow);
@@ -465,19 +467,27 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
         });
         aboutRow.add_suffix(aboutChevron);
 
+        let aboutDialog = null;
+
         const showAbout = () => {
-            const about = new Adw.AboutDialog({
+            if (aboutDialog)
+                return;
+
+            aboutDialog = new Adw.AboutDialog({
                 application_name: metadata.name ?? _('Clipboard Decay'),
                 application_icon: 'edit-paste-symbolic',
                 version: this._getDisplayedVersionName(metadata, _),
                 developer_name: 'Finegrain Labs',
                 website: metadata.url ?? '',
-                issue_url: metadata.url ? `${metadata.url}/issues` : '',
+                issue_url: metadata.url ? `${metadata.url.replace(/\/+$/, '')}/issues` : '',
                 comments: metadata.description ?? '',
                 copyright: '© 2026 Finegrain Labs',
                 license_type: Gtk.License?.GPL_2_0 ?? null,
             });
-            about.present(window);
+            aboutDialog.connect('closed', () => {
+                aboutDialog = null;
+            });
+            aboutDialog.present(window);
         };
 
         aboutRow.connect('activated', showAbout);
@@ -492,6 +502,7 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
         const apps = [];
         const byIdentifier = new Map();
         const seenPrimaryIds = new Set();
+        const hiddenAppInfos = [];
         let appInfos = [];
 
         try {
@@ -500,45 +511,42 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
             return {apps, byIdentifier};
         }
 
-        // Pass 1: visible apps (shown in launcher)
+        // Single pass: classify into visible apps + hidden alias candidates
         for (const appInfo of appInfos) {
             const app = this._describeAppInfo(appInfo);
-            if (!app || seenPrimaryIds.has(app.primaryIdentifier))
-                continue;
+            if (app && !seenPrimaryIds.has(app.primaryIdentifier)) {
+                seenPrimaryIds.add(app.primaryIdentifier);
+                apps.push(app);
 
-            seenPrimaryIds.add(app.primaryIdentifier);
-            apps.push(app);
-
-            for (const identifier of app.identifiers) {
-                if (!byIdentifier.has(identifier))
-                    byIdentifier.set(identifier, app);
+                for (const identifier of app.identifiers) {
+                    if (!byIdentifier.has(identifier))
+                        byIdentifier.set(identifier, app);
+                }
             }
+
+            const aliasIds = this._extractHiddenAliasIds(appInfo);
+            if (aliasIds.length)
+                hiddenAppInfos.push({appInfo, aliasIds});
         }
 
-        // Pass 2: hidden apps (NoDisplay=true) — merge their identifiers
-        // into matching visible entries so the picker stores every alias
-        // the runtime might see (e.g. com.brave.Browser ↔ brave-browser).
-        const byName = new Map();
-        for (const app of apps)
-            byName.set(app.name, app);
-
-        for (const appInfo of appInfos) {
-            const aliasIds = this._extractHiddenAliasIds(appInfo);
-            if (!aliasIds.length)
-                continue;
-
+        // Merge hidden aliases into matching visible entries so the picker
+        // stores every alias the runtime might see (e.g. com.brave.Browser ↔ brave-browser).
+        for (const {appInfo, aliasIds} of hiddenAppInfos) {
             const displayName = (appInfo.get_display_name?.() ?? appInfo.get_name?.() ?? '').trim();
-            const target = byName.get(displayName);
-            if (!target)
+            if (!displayName)
                 continue;
 
-            for (const id of aliasIds) {
-                if (!target.identifiers.includes(id)) {
-                    target.identifiers.push(id);
-                    target.searchText += ` ${id}`;
+            // Find all visible apps with matching display name (duplicate names handled)
+            const targets = apps.filter(app => app.name === displayName);
+            for (const target of targets) {
+                for (const id of aliasIds) {
+                    if (!target.identifiers.includes(id)) {
+                        target.identifiers.push(id);
+                        target.searchText += ` ${id}`;
+                    }
+                    if (!byIdentifier.has(id))
+                        byIdentifier.set(id, target);
                 }
-                if (!byIdentifier.has(id))
-                    byIdentifier.set(id, target);
             }
         }
 
@@ -650,20 +658,21 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
     }
 
     _syncSourceRows(group, settings, appCatalog, _) {
-        for (const row of group._sourceRows ?? [])
+        const bag = group._cd;
+        for (const row of bag.sourceRows ?? [])
             group.remove(row);
 
-        group._sourceRows = getSensitiveSources(settings).map(
+        bag.sourceRows = getSensitiveSources(settings).map(
             entry => this._createSourceRow(settings, entry, appCatalog, _));
 
-        group.remove(group._emptyRow);
-        group.remove(group._infoRow);
-        for (const row of group._sourceRows)
+        group.remove(bag.emptyRow);
+        group.remove(bag.infoRow);
+        for (const row of bag.sourceRows)
             group.add(row);
 
-        group._emptyRow.visible = group._sourceRows.length === 0;
-        group.add(group._emptyRow);
-        group.add(group._infoRow);
+        bag.emptyRow.visible = bag.sourceRows.length === 0;
+        group.add(bag.emptyRow);
+        group.add(bag.infoRow);
     }
 
     _syncInstalledAppPicker(pickerUi, settings, appCatalog, _) {
@@ -671,16 +680,17 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
         const matches = new Set(this._matchInstalledApps(appCatalog, query));
         const selected = new Set(getSensitiveSources(settings));
         const sensitiveEnabled = settings.get_boolean(ENABLE_SENSITIVE_SOURCES_KEY);
-        const rows = pickerUi.listGroup?._appRows ?? [];
+        const rows = pickerUi.listGroup?._cd?.appRows ?? [];
 
         for (const row of rows) {
-            const app = row._pickerApp;
+            const bag = row._cd;
+            const app = bag.pickerApp;
             const added = app.identifiers.some(identifier => selected.has(identifier));
-            row._isAdded = added;
+            bag.isAdded = added;
             row.visible = matches.has(app);
             row.sensitive = sensitiveEnabled;
             row.activatable = sensitiveEnabled && !added;
-            row._addedIcon.visible = added;
+            bag.addedIcon.visible = added;
         }
 
         const visibleRows = rows.filter(row => row.visible);
@@ -752,8 +762,7 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
 
         row.add_suffix(addedIcon);
 
-        row._pickerApp = app;
-        row._addedIcon = addedIcon;
+        row._cd = {pickerApp: app, addedIcon, isAdded: false};
         return row;
     }
 
@@ -787,22 +796,22 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
         sensitiveUi.detectRow.sensitive = sensitiveEnabled;
         sensitiveUi.detectButton.sensitive = sensitiveEnabled;
         sensitiveUi.fallbackNavRow.sensitive = sensitiveEnabled;
-        for (const row of sensitiveUi.listGroup?._appRows ?? []) {
+        for (const row of sensitiveUi.listGroup?._cd?.appRows ?? []) {
             row.sensitive = sensitiveEnabled;
-            row.activatable = sensitiveEnabled && !row._isAdded;
+            row.activatable = sensitiveEnabled && !row._cd.isAdded;
         }
 
         sensitiveUi.addRow.sensitive = sensitiveEnabled;
         sensitiveUi.feedbackRow.sensitive = sensitiveEnabled;
 
-        for (const row of sensitiveUi.group._sourceRows ?? [])
+        const groupBag = sensitiveUi.group._cd;
+        for (const row of groupBag?.sourceRows ?? []) {
             row.sensitive = sensitiveEnabled;
-
-        for (const row of sensitiveUi.group._sourceRows ?? [])
             row.visible = sensitiveEnabled;
+        }
 
         sensitiveUi.infoRow.visible = !sensitiveEnabled;
-        sensitiveUi.emptyRow.visible = sensitiveEnabled && (sensitiveUi.group._sourceRows ?? []).length === 0;
+        sensitiveUi.emptyRow.visible = sensitiveEnabled && (groupBag?.sourceRows ?? []).length === 0;
     }
 
     _setFeedback(row, message) {
@@ -835,7 +844,7 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
         sensitiveUi.detectedRow.visible = true;
         sensitiveUi.detectedRow.title = _('We found this app');
         sensitiveUi.detectedRow.subtitle = detected;
-        sensitiveUi.detectedRow._detectedIdentifier = detected;
+        sensitiveUi.detectedRow._cd.detectedIdentifier = detected;
         sensitiveUi.useDetectedButton.sensitive = true;
         sensitiveUi.addRow.set_text(detected);
         this._setFeedback(sensitiveUi.feedbackRow, '');

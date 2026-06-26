@@ -1204,7 +1204,7 @@ describe('ClipboardDecay', () => {
         }
 
         function getInstalledDialog(group) {
-            return group._pickerDialog;
+            return group._cd.pickerDialog;
         }
 
         function getNavigationView(group) {
@@ -1220,11 +1220,11 @@ describe('ClipboardDecay', () => {
         }
 
         function getFallbackNavRow(group) {
-            return group._pickerFallbackNavRow;
+            return group._cd.pickerFallbackNavRow;
         }
 
         function getFallbackPage(group) {
-            return getInstalledDialog(group)._pickerFallbackPage ?? group._pickerFallbackPage;
+            return getInstalledDialog(group)._cd?.pickerFallbackPage ?? group._cd.pickerFallbackPage;
         }
 
         function getInstalledHelperRow(group) {
@@ -1631,13 +1631,13 @@ describe('ClipboardDecay', () => {
             const installedGroup = getSourcesGroup(page);
             const listGroup = getInstalledListGroup(installedGroup);
             const searchRow = getInstalledSearchRow(installedGroup);
-            const initialRows = [...listGroup._appRows];
+            const initialRows = [...listGroup._cd.appRows];
 
             searchRow.set_text('bit');
-            const bitRows = listGroup._appRows;
+            const bitRows = listGroup._cd.appRows;
 
             searchRow.set_text('fire');
-            const fireRows = listGroup._appRows;
+            const fireRows = listGroup._cd.appRows;
 
             assert.deepEqual(bitRows, initialRows);
             assert.deepEqual(fireRows, initialRows);
@@ -1716,7 +1716,7 @@ describe('ClipboardDecay', () => {
             const feedbackRow = getFeedbackRow(group);
 
             getFallbackNavRow(group).activate();
-            detectedRow._detectedIdentifier = undefined;
+            detectedRow._cd.detectedIdentifier = undefined;
             getUseDetectedButton(group).click();
 
             assert.notEqual(feedbackRow.title, '');
@@ -1910,7 +1910,7 @@ describe('ClipboardDecay', () => {
             const group = getSourcesGroup(page);
             const infoRow = getInfoRow(group);
 
-            group._sourceRows = null;
+            group._cd.sourceRows = null;
             mocks.settings.set_boolean(ENABLE_SENSITIVE_SOURCES_KEY, false);
 
             assert.equal(infoRow.visible, true);
@@ -2584,7 +2584,7 @@ describe('ClipboardDecay', () => {
             const listGroup = getInstalledListGroup(installedGroup);
             const helperRow = getInstalledHelperRow(installedGroup);
             const catalog = {
-                apps: listGroup._appRows.map(row => row._pickerApp),
+                apps: listGroup._cd.appRows.map(row => row._cd.pickerApp),
                 byIdentifier: new Map(),
             };
 
@@ -2659,8 +2659,8 @@ describe('ClipboardDecay', () => {
             const installedGroup = getSourcesGroup(page);
             const advancedGroup = getSourcesGroup(page);
 
-            selectedGroup._sourceRows = null;
-            installedGroup._appRows = null;
+            selectedGroup._cd.sourceRows = null;
+            installedGroup._cd.appRows = null;
 
             prefs._syncSensitiveMode(
                 mocks.settings,
