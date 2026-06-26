@@ -174,7 +174,7 @@ export class MockGLib {
         if (!timer)
             return;
         const result = timer.callback();
-        if (result === false || result === this.SOURCE_REMOVE)
+        if (result === false)
             this._timers.delete(id);
     }
 
@@ -224,6 +224,11 @@ export class MockPanelMenuButton {
 export class MockIcon {
     constructor(props) {
         Object.assign(this, props);
+        this._destroyed = false;
+    }
+
+    destroy() {
+        this._destroyed = true;
     }
 }
 
