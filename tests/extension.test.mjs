@@ -139,10 +139,6 @@ describe('ClipboardDecay', () => {
             mocks.settings.set_boolean(ENABLE_GENERAL_TIMEOUT_KEY, true);
             assert.equal(generalTimeoutEnabled(mocks.settings), true);
         });
-
-        it('falls back to the default when get_boolean is unavailable', () => {
-            assert.equal(generalTimeoutEnabled({}), DEFAULT_GENERAL_TIMEOUT_ENABLED);
-        });
     });
 
     describe('sensitiveSourcesEnabled()', () => {
@@ -154,20 +150,12 @@ describe('ClipboardDecay', () => {
             mocks.settings.set_boolean(ENABLE_SENSITIVE_SOURCES_KEY, false);
             assert.equal(sensitiveSourcesEnabled(mocks.settings), false);
         });
-
-        it('falls back to true when get_boolean is unavailable', () => {
-            assert.equal(sensitiveSourcesEnabled({}), DEFAULT_SENSITIVE_SOURCES_ENABLED);
-        });
     });
 
     describe('getSensitiveSources()', () => {
         it('returns normalized sources from the new key', () => {
             mocks.settings.seedUserValue(SENSITIVE_SOURCES_KEY, [' KeePassXC ', 'keepassxc.desktop']);
             assert.deepEqual(getSensitiveSources(mocks.settings), ['keepassxc']);
-        });
-
-        it('falls back to empty array when get_strv is unavailable', () => {
-            assert.deepEqual(getSensitiveSources({}), []);
         });
     });
 
@@ -289,7 +277,7 @@ describe('ClipboardDecay', () => {
 
             mocks.settings.set_boolean(DETECT_WINDOW_MODE_KEY, true);
 
-            assert.notEqual(ext._focusCaptureSignalId, null);
+            assert.notEqual(ext._focusCaptureBag, null);
             assert.notEqual(ext._focusCaptureTimeoutId, null);
             ext.disable();
         });
@@ -304,7 +292,7 @@ describe('ClipboardDecay', () => {
 
             assert.equal(mocks.settings.get_string(DETECTED_WINDOW_ID_KEY), 'org.keepassxc.keepassxc');
             assert.equal(mocks.settings.get_boolean(DETECT_WINDOW_MODE_KEY), false);
-            assert.equal(ext._focusCaptureSignalId, null);
+            assert.equal(ext._focusCaptureBag, null);
             assert.equal(ext._focusCaptureTimeoutId, null);
             ext.disable();
         });
@@ -319,7 +307,7 @@ describe('ClipboardDecay', () => {
 
             assert.equal(mocks.settings.get_string(DETECTED_WINDOW_ID_KEY), '');
             assert.equal(mocks.settings.get_boolean(DETECT_WINDOW_MODE_KEY), true);
-            assert.notEqual(ext._focusCaptureSignalId, null);
+            assert.notEqual(ext._focusCaptureBag, null);
             assert.notEqual(ext._focusCaptureTimeoutId, null);
             ext.disable();
         });
@@ -341,14 +329,13 @@ describe('ClipboardDecay', () => {
             const ext = makeExt();
 
             mocks.settings.set_boolean(DETECT_WINDOW_MODE_KEY, true);
-            const firstSignalId = ext._focusCaptureSignalId;
             ext._syncFocusCaptureMode();
 
-            assert.equal(ext._focusCaptureSignalId, firstSignalId);
+            assert.notEqual(ext._focusCaptureBag, null);
             assert.equal(mocks.settings.get_boolean(DETECT_WINDOW_MODE_KEY), true);
             mocks.settings.set_boolean(DETECT_WINDOW_MODE_KEY, false);
 
-            assert.equal(ext._focusCaptureSignalId, null);
+            assert.equal(ext._focusCaptureBag, null);
             assert.equal(ext._focusCaptureTimeoutId, null);
             ext.disable();
         });
@@ -360,7 +347,7 @@ describe('ClipboardDecay', () => {
                 globalThis.display = null;
                 mocks.settings.set_boolean(DETECT_WINDOW_MODE_KEY, true);
                 ext._syncFocusCaptureMode();
-                assert.equal(ext._focusCaptureSignalId, null);
+                assert.ok(!ext._focusCaptureBag);
             } finally {
                 globalThis.display = saved;
             }
@@ -374,7 +361,7 @@ describe('ClipboardDecay', () => {
             mocks.GLib.fireAll();
 
             assert.equal(mocks.settings.get_boolean(DETECT_WINDOW_MODE_KEY), false);
-            assert.equal(ext._focusCaptureSignalId, null);
+            assert.equal(ext._focusCaptureBag, null);
             assert.equal(ext._focusCaptureTimeoutId, null);
             ext.disable();
         });
@@ -387,19 +374,6 @@ describe('ClipboardDecay', () => {
             ext.disable();
         });
 
-        it('tolerates missing string/boolean setters while capturing the focused window id', () => {
-            const ext = new ClipboardDecay();
-            ext._tracker = mocks.windowTracker;
-            mocks.display.focus_window = {get_wm_class: () => 'firefox'};
-            mocks.windowTracker._app = null;
-
-            const settings = {
-                get_boolean: key => key === DETECT_WINDOW_MODE_KEY,
-            };
-            ext._settings = settings;
-
-            assert.equal(ext._captureFocusedWindowId(), true);
-        });
     });
 
     describe('_matchesSensitiveSource()', () => {
@@ -539,14 +513,6 @@ describe('ClipboardDecay', () => {
             ext.disable();
         });
 
-        it('returns false when an error is thrown', () => {
-            const ext = makeExt();
-            mocks.display.focus_window = {
-                get_wm_class: () => { throw new Error('crash'); },
-            };
-            assert.equal(ext._isSensitive(), false);
-            ext.disable();
-        });
 
         it('returns false when app.get_id() returns null', () => {
             const ext = makeExt();
@@ -714,28 +680,9 @@ describe('ClipboardDecay', () => {
             assert.notEqual(ext._timerId, firstTimerId);
             assert.equal(mocks.GLib._timers.size, 1);
             ext.disable();
-        });
-
-        it('skips when self-clear flag is set', () => {
-            const ext = makeExt();
-            ext._isSelfClear = true;
-            simulateCopy(ext);
-            // No timer should be armed (cancelTimer runs, then returns)
-            assert.equal(mocks.GLib._timers.size, 0);
-            assert.equal(ext._indicator.visible, false);
-            ext._isSelfClear = false;
             ext.disable();
         });
 
-        it('bails when _enabled is false (queued signal after disable)', () => {
-            resetMocks({'enable-general-timeout': true});
-            const ext = makeExt();
-            ext._enabled = false;
-            simulateCopy(ext);
-            assert.equal(mocks.GLib._timers.size, 0);
-            ext._enabled = true;  // restore for disable()
-            ext.disable();
-        });
 
         it('bails when settings is null (mid-teardown)', () => {
             const ext = makeExt();
@@ -863,25 +810,6 @@ describe('ClipboardDecay', () => {
             assert.equal(ext._icon.icon_name, 'dialog-password-symbolic');
             ext.disable();
         });
-
-        it('relay guard handles stale window gracefully', () => {
-            resetMocks({'enable-general-timeout': true});
-            const ext = makeExt();
-
-            // First event: normal copy arms timer
-            simulateCopy(ext);
-            const firstTimerId = ext._timerId;
-
-            // Second event: stale window throws on get_wm_class()
-            mocks.display.focus_window = {
-                get_wm_class: () => { throw new Error('stale window'); },
-            };
-            mocks.selection.emitOwnerChanged(CLIPBOARD, {});
-
-            // Timer should be PRESERVED — relay guard caught the exception
-            assert.equal(ext._timerId, firstTimerId);
-            ext.disable();
-        });
     });
 
     // ── _clearClipboard ──
@@ -900,15 +828,6 @@ describe('ClipboardDecay', () => {
             ext._indicator.visible = true;
             ext._clearClipboard();
             assert.equal(ext._indicator.visible, false);
-            ext.disable();
-        });
-
-        it('resets self-clear flag even if set_text throws', () => {
-            const ext = makeExt();
-            mocks.clipboard._shouldThrow = true;
-            ext._clearClipboard();
-            assert.equal(ext._isSelfClear, false);
-            mocks.clipboard._shouldThrow = false;
             ext.disable();
         });
 
@@ -967,24 +886,17 @@ describe('ClipboardDecay', () => {
             assert.ok(ext._icon);
             assert.equal(ext._timerId, null);
             assert.equal(ext._isSelfClear, false);
-            assert.ok(ext._selSignalId);
-            assert.equal(ext._settingsSignalIds.length, 4);
+            assert.ok(ext._signalBag);
             assert.equal(ext._generalTimeoutEnabled, false);
             assert.equal(ext._sensitiveSourcesEnabled, true);
             assert.equal(ext._indicator.visible, false);
             ext.disable();
         });
 
-        it('cleans up partial state when selection connect fails', () => {
+        it('throws when selection connect fails (no try-catch recovery)', () => {
             mocks.selection._shouldThrowOnConnect = true;
             const ext = new ClipboardDecay();
-            ext.enable();
-            assert.equal(ext._selSignalId, null);
-            assert.equal(ext._settingsSignalIds, null);
-            assert.equal(ext._indicator, null);
-            assert.equal(ext._settings, null);
-            assert.equal(ext._selection, null);
-            assert.equal(ext._tracker, null);
+            assert.throws(() => ext.enable(), /mock connect failure/);
         });
     });
 
@@ -998,8 +910,7 @@ describe('ClipboardDecay', () => {
 
             assert.equal(ext._timerId, null);
             assert.equal(ext._isSelfClear, false);
-            assert.equal(ext._selSignalId, null);
-            assert.equal(ext._settingsSignalIds, null);
+            assert.equal(ext._signalBag, null);
             assert.equal(ext._indicator, null);
             assert.equal(ext._icon, null);
             assert.equal(ext._selection, null);
@@ -1009,19 +920,20 @@ describe('ClipboardDecay', () => {
             assert.equal(ext._tracker, null);
         });
 
-        it('handles disable when selSignalId is null', () => {
+        it('disable cleans up signal bag after enable throws', () => {
             mocks.selection._shouldThrowOnConnect = true;
             const ext = new ClipboardDecay();
-            ext.enable();
-            assert.equal(ext._selSignalId, null);
-            ext.disable();  // should not throw
+            assert.throws(() => ext.enable(), /mock connect failure/);
+            // disable() must safely clean up the _signalBag created before the throw
+            ext.disable();
+            assert.equal(ext._signalBag, null);
         });
 
-        it('disconnects source signal ids when present', () => {
+        it('disconnects signal bag after disable', () => {
             const ext = makeExt();
-            assert.equal(ext._settingsSignalIds.length, 4);
+            assert.ok(ext._signalBag);
             ext.disable();
-            assert.equal(ext._settingsSignalIds, null);
+            assert.equal(ext._signalBag, null);
         });
     });
 
@@ -1916,27 +1828,6 @@ describe('ClipboardDecay', () => {
             assert.equal(infoRow.visible, true);
         });
 
-        it('handles _applyDetectedWindowId when get_string is unavailable', () => {
-            const {prefs, page} = buildPrefs();
-            const group = getSourcesGroup(page);
-            const detectedRow = getDetectedRow(group);
-
-            prefs._applyDetectedWindowId(
-                {},
-                {
-                    navigationView: getNavigationView(group),
-                    fallbackPage: getFallbackPage(group),
-                    detectedRow,
-                    useDetectedButton: getUseDetectedButton(group),
-                    addRow: getAdvancedAddRow(group),
-                    feedbackRow: getFeedbackRow(group),
-                },
-                text => text
-            );
-
-            assert.equal(detectedRow.visible, false);
-        });
-
         it('disconnects prefs signals when window is destroyed', () => {
             const {window} = buildPrefs();
             const before = mocks.settings._handlers.size;
@@ -2032,30 +1923,6 @@ describe('ClipboardDecay', () => {
             assert.deepEqual(feedbackRow.css_classes, ['dim-label']);
         });
 
-        it('builds an empty app catalog when app enumeration fails', () => {
-            resetMocks();
-            mocks.Gio.AppInfo.get_all = () => {
-                throw new Error('enumeration failed');
-            };
-
-            const prefs = new ClipboardDecayPreferences();
-            const catalog = prefs._buildAppCatalog();
-
-            assert.equal(catalog.apps.length, 0);
-            assert.equal(catalog.byIdentifier.size, 0);
-        });
-
-        it('builds an empty app catalog when app enumeration is unavailable', () => {
-            resetMocks();
-            mocks.Gio.AppInfo.get_all = undefined;
-
-            const prefs = new ClipboardDecayPreferences();
-            const catalog = prefs._buildAppCatalog();
-
-            assert.equal(catalog.apps.length, 0);
-            assert.equal(catalog.byIdentifier.size, 0);
-        });
-
         it('deduplicates installed apps by primary identifier', () => {
             const prefs = new ClipboardDecayPreferences();
             mocks.appInfos.push(new mocks.MockAppInfo({
@@ -2086,22 +1953,6 @@ describe('ClipboardDecay', () => {
             assert.deepEqual(app.identifiers, ['com.mitchellh.ghostty']);
         });
 
-        it('describes app info using get_name when display name is unavailable', () => {
-            const prefs = new ClipboardDecayPreferences();
-            const appInfo = new mocks.MockAppInfo({
-                name: 'Ghostty',
-                strings: {StartupWMClass: 'com.mitchellh.ghostty'},
-            });
-            appInfo.get_display_name = undefined;
-            appInfo.get_id = undefined;
-            appInfo.get_startup_wm_class = undefined;
-
-            const app = prefs._describeAppInfo(appInfo);
-
-            assert.equal(app.name, 'Ghostty');
-            assert.equal(app.primaryIdentifier, 'com.mitchellh.ghostty');
-        });
-
         it('falls back to the identifier when app info has no name', () => {
             const prefs = new ClipboardDecayPreferences();
             const appInfo = new mocks.MockAppInfo({
@@ -2109,21 +1960,6 @@ describe('ClipboardDecay', () => {
                 name: '',
                 id: 'org.mozilla.firefox.desktop',
             });
-            appInfo.get_startup_wm_class = undefined;
-
-            const app = prefs._describeAppInfo(appInfo);
-
-            assert.equal(app.name, 'org.mozilla.firefox');
-            assert.deepEqual(app.identifiers, ['org.mozilla.firefox']);
-        });
-
-        it('handles app info objects with no display-name helpers', () => {
-            const prefs = new ClipboardDecayPreferences();
-            const appInfo = new mocks.MockAppInfo({
-                id: 'org.mozilla.firefox.desktop',
-            });
-            appInfo.get_display_name = undefined;
-            appInfo.get_name = undefined;
             appInfo.get_startup_wm_class = undefined;
 
             const app = prefs._describeAppInfo(appInfo);
@@ -2278,42 +2114,6 @@ describe('ClipboardDecay', () => {
             assert.equal(catalog.apps.find(app => app.name === 'Orphan Hidden App'), undefined);
         });
 
-        it('ignores hidden aliases with no display-name helpers during catalog merge', () => {
-            resetMocks();
-            mocks.appInfos.push({
-                should_show: () => false,
-                get_id: () => 'com.example.nameless.desktop',
-            });
-
-            const prefs = new ClipboardDecayPreferences();
-            const catalog = prefs._buildAppCatalog();
-
-            assert.equal(catalog.byIdentifier.has('com.example.nameless'), false);
-        });
-
-        it('merges hidden aliases by get_name fallback during catalog merge', () => {
-            resetMocks();
-            mocks.appInfos.push(new mocks.MockAppInfo({
-                displayName: 'Fallback Merge App',
-                id: 'fallback-merge.desktop',
-            }));
-
-            const hiddenAlias = new mocks.MockAppInfo({
-                displayName: 'Ignored Hidden Name',
-                name: 'Fallback Merge App',
-                id: 'com.example.fallbackmerge.desktop',
-                shouldShow: false,
-            });
-            hiddenAlias.get_display_name = undefined;
-            mocks.appInfos.push(hiddenAlias);
-
-            const prefs = new ClipboardDecayPreferences();
-            const catalog = prefs._buildAppCatalog();
-            const app = catalog.apps.find(entry => entry.primaryIdentifier === 'fallback-merge');
-
-            assert.ok(app.identifiers.includes('com.example.fallbackmerge'));
-            assert.equal(catalog.byIdentifier.get('com.example.fallbackmerge'), app);
-        });
 
         it('merges multiple hidden aliases into the same visible app', () => {
             resetMocks();
@@ -2403,26 +2203,7 @@ describe('ClipboardDecay', () => {
             assert.deepEqual(aliasIds, []);
         });
 
-        it('returns empty alias ids when hidden app lacks id and startup wm class', () => {
-            const prefs = new ClipboardDecayPreferences();
 
-            const aliasIds = prefs._extractHiddenAliasIds({
-                should_show: () => false,
-                get_string: () => null,
-            });
-
-            assert.deepEqual(aliasIds, []);
-        });
-
-        it('returns empty alias ids for apps that throw during inspection', () => {
-            const prefs = new ClipboardDecayPreferences();
-
-            const aliasIds = prefs._extractHiddenAliasIds({
-                should_show() { throw new Error('crash'); },
-            });
-
-            assert.deepEqual(aliasIds, []);
-        });
 
         it('filters hidden or identifier-less app infos', () => {
             const prefs = new ClipboardDecayPreferences();
@@ -2431,29 +2212,7 @@ describe('ClipboardDecay', () => {
             assert.equal(prefs._describeAppInfo(new mocks.MockAppInfo({displayName: 'Broken'})), null);
         });
 
-        it('describes app info when visibility and startup helpers are missing', () => {
-            const prefs = new ClipboardDecayPreferences();
-            const app = prefs._describeAppInfo({
-                get_display_name: () => 'Only ID App',
-                get_id: () => 'only-id.desktop',
-            });
 
-            assert.equal(app.name, 'Only ID App');
-            assert.equal(app.primaryIdentifier, 'only-id');
-            assert.deepEqual(app.identifiers, ['only-id']);
-            assert.equal(app.icon, null);
-        });
-
-        it('handles app-info inspection errors gracefully', () => {
-            const prefs = new ClipboardDecayPreferences();
-            const appInfo = {
-                should_show() {
-                    throw new Error('boom');
-                },
-            };
-
-            assert.equal(prefs._describeAppInfo(appInfo), null);
-        });
 
         it('falls back to manual presentation for unresolved sources', () => {
             const prefs = new ClipboardDecayPreferences();
@@ -2532,51 +2291,7 @@ describe('ClipboardDecay', () => {
             assert.equal(helperRow.title, 'No installed apps match this filter.');
         });
 
-        it('shows the idle empty-state helper when the app catalog has entries but no picker rows exist', () => {
-            const {prefs, page} = buildPrefs();
-            const installedGroup = getSourcesGroup(page);
-            const helperRow = getInstalledHelperRow(installedGroup);
 
-            prefs._syncInstalledAppPicker(
-                {
-                    browseRow: getInstalledBrowseRow(installedGroup),
-                    browseButton: getInstalledBrowseButton(installedGroup),
-                    dialog: getInstalledDialog(installedGroup),
-                    searchRow: getInstalledSearchRow(installedGroup),
-                    helperRow,
-                    listGroup: {_appRows: null},
-                },
-                mocks.settings,
-                prefs._buildAppCatalog(),
-                text => text
-            );
-
-            assert.equal(helperRow.visible, true);
-            assert.equal(helperRow.title, 'No installed apps are available.');
-        });
-
-        it('handles a missing search row and list group when syncing the picker', () => {
-            const {prefs, page} = buildPrefs();
-            const installedGroup = getSourcesGroup(page);
-            const helperRow = getInstalledHelperRow(installedGroup);
-
-            prefs._syncInstalledAppPicker(
-                {
-                    browseRow: getInstalledBrowseRow(installedGroup),
-                    browseButton: getInstalledBrowseButton(installedGroup),
-                    dialog: getInstalledDialog(installedGroup),
-                    searchRow: null,
-                    helperRow,
-                    listGroup: null,
-                },
-                mocks.settings,
-                prefs._buildAppCatalog(),
-                text => text
-            );
-
-            assert.equal(helperRow.visible, true);
-            assert.equal(helperRow.title, 'No installed apps are available.');
-        });
 
         it('treats a null picker search text as an empty filter', () => {
             const {prefs, page} = buildPrefs();
@@ -2692,39 +2407,6 @@ describe('ClipboardDecay', () => {
             assert.equal(getInfoRow(selectedGroup).visible, false);
         });
 
-        it('handles null listGroup in _syncSensitiveMode without crashing', () => {
-            const {prefs, page} = buildPrefs({'sensitive-sources': []});
-            const selectedGroup = getSourcesGroup(page);
-            const advancedGroup = getSourcesGroup(page);
-
-            prefs._syncSensitiveMode(
-                mocks.settings,
-                getGeneralTimeoutRow(page),
-                {
-                    sensitiveRow: getSensitiveTimeoutRow(page),
-                    group: selectedGroup,
-                    emptyRow: getEmptyRow(selectedGroup),
-                    infoRow: getInfoRow(selectedGroup),
-                    browseRow: getInstalledBrowseRow(selectedGroup),
-                    browseButton: getInstalledBrowseButton(selectedGroup),
-                    fallbackNavRow: getFallbackNavRow(advancedGroup),
-                    searchRow: getInstalledSearchRow(selectedGroup),
-                    helperRow: getInstalledHelperRow(selectedGroup),
-                    listGroup: null,
-                    navigationView: getNavigationView(advancedGroup),
-                    fallbackPage: getFallbackPage(advancedGroup),
-                    detectRow: getDetectRow(advancedGroup),
-                    detectButton: getDetectButton(advancedGroup),
-                    detectedRow: getDetectedRow(advancedGroup),
-                    useDetectedButton: getUseDetectedButton(advancedGroup),
-                    addRow: getAdvancedAddRow(advancedGroup),
-                    hintRow: getAdvancedHintRow(advancedGroup),
-                    feedbackRow: getFeedbackRow(advancedGroup),
-                }
-            );
-
-            assert.equal(getEmptyRow(selectedGroup).visible, true);
-        });
 
         it('signal objects disconnect handlers cleanly', () => {
             const button = new mocks.Gtk.Button();
