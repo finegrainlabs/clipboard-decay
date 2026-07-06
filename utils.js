@@ -34,15 +34,13 @@ export function normalizeIdList(list) {
 }
 
 export function getSensitiveSources(settings) {
-    return normalizeIdList(settings.get_strv?.(SENSITIVE_SOURCES_KEY) ?? []);
+    return normalizeIdList(settings.get_strv(SENSITIVE_SOURCES_KEY));
 }
 
 export function generalTimeoutEnabled(settings) {
-    return settings.get_boolean?.(ENABLE_GENERAL_TIMEOUT_KEY) ??
-        DEFAULT_GENERAL_TIMEOUT_ENABLED;
+    return settings.get_boolean(ENABLE_GENERAL_TIMEOUT_KEY);
 }
 
 export function sensitiveSourcesEnabled(settings) {
-    return settings.get_boolean?.(ENABLE_SENSITIVE_SOURCES_KEY) ??
-        DEFAULT_SENSITIVE_SOURCES_ENABLED;
+    return settings.get_boolean(ENABLE_SENSITIVE_SOURCES_KEY);
 }

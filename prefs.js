@@ -25,7 +25,7 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
         const metadata = this.metadata ?? {};
         const _ = this.gettext.bind(this);
 
-        window.set_default_size?.(520, 580);
+        window.set_default_size(520, 580);
 
         const appCatalog = this._buildAppCatalog();
 
@@ -482,7 +482,7 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
                 issue_url: metadata.url ? `${metadata.url.replace(/\/+$/, '')}/issues` : '',
                 comments: metadata.description ?? '',
                 copyright: '© 2026 Finegrain Labs',
-                license_type: Gtk.License?.GPL_2_0 ?? null,
+                license_type: Gtk.License.GPL_2_0,
             });
             aboutDialog.connect('closed', () => {
                 aboutDialog = null;
@@ -505,11 +505,7 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
         const hiddenAppInfos = [];
         let appInfos = [];
 
-        try {
-            appInfos = Gio.AppInfo?.get_all?.() ?? [];
-        } catch {
-            return {apps, byIdentifier};
-        }
+        appInfos = Gio.AppInfo.get_all();
 
         // Single pass: classify into visible apps + hidden alias candidates
         for (const appInfo of appInfos) {
@@ -532,7 +528,7 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
         // Merge hidden aliases into matching visible entries so the picker
         // stores every alias the runtime might see (e.g. com.brave.Browser ↔ brave-browser).
         for (const {appInfo, aliasIds} of hiddenAppInfos) {
-            const displayName = (appInfo.get_display_name?.() ?? appInfo.get_name?.() ?? '').trim();
+            const displayName = (appInfo.get_display_name() || appInfo.get_name() || '').trim();
             if (!displayName)
                 continue;
 
@@ -555,53 +551,45 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
     }
 
     _extractHiddenAliasIds(appInfo) {
-        try {
-            if (typeof appInfo.should_show !== 'function' || appInfo.should_show())
-                return [];
-
-            const appId = normalizeId(appInfo.get_id?.() ?? '');
-
-            let startupWmClass = '';
-            if (typeof appInfo.get_startup_wm_class === 'function')
-                startupWmClass = normalizeId(appInfo.get_startup_wm_class() ?? '');
-            else if (typeof appInfo.get_string === 'function')
-                startupWmClass = normalizeId(appInfo.get_string('StartupWMClass') ?? '');
-
-            return [appId, startupWmClass].filter(Boolean);
-        } catch {
+        if (typeof appInfo.should_show !== 'function' || appInfo.should_show())
             return [];
-        }
+
+        const appId = normalizeId(appInfo.get_id() || '');
+
+        let startupWmClass = '';
+        if (typeof appInfo.get_startup_wm_class === 'function')
+            startupWmClass = normalizeId(appInfo.get_startup_wm_class() || '');
+        else if (typeof appInfo.get_string === 'function')
+            startupWmClass = normalizeId(appInfo.get_string('StartupWMClass') || '');
+
+        return [appId, startupWmClass].filter(Boolean);
     }
 
     _describeAppInfo(appInfo) {
-        try {
-            if (typeof appInfo.should_show === 'function' && !appInfo.should_show())
-                return null;
-
-            const displayName = (appInfo.get_display_name?.() ?? appInfo.get_name?.() ?? '').trim();
-            const appId = normalizeId(appInfo.get_id?.() ?? '');
-
-            let startupWmClass = '';
-            if (typeof appInfo.get_startup_wm_class === 'function') {
-                startupWmClass = normalizeId(appInfo.get_startup_wm_class() ?? '');
-            } else if (typeof appInfo.get_string === 'function') {
-                startupWmClass = normalizeId(appInfo.get_string('StartupWMClass') ?? '');
-            }
-
-            const identifiers = [...new Set([appId, startupWmClass].filter(Boolean))];
-            if (!identifiers.length)
-                return null;
-
-            return {
-                name: displayName || identifiers[0],
-                icon: appInfo.get_icon?.() ?? null,
-                primaryIdentifier: identifiers[0],
-                identifiers,
-                searchText: `${displayName} ${identifiers.join(' ')}`.toLowerCase(),
-            };
-        } catch {
+        if (typeof appInfo.should_show === 'function' && !appInfo.should_show())
             return null;
+
+        const displayName = (appInfo.get_display_name() || appInfo.get_name() || '').trim();
+        const appId = normalizeId(appInfo.get_id() || '');
+
+        let startupWmClass = '';
+        if (typeof appInfo.get_startup_wm_class === 'function') {
+            startupWmClass = normalizeId(appInfo.get_startup_wm_class() || '');
+        } else if (typeof appInfo.get_string === 'function') {
+            startupWmClass = normalizeId(appInfo.get_string('StartupWMClass') || '');
         }
+
+        const identifiers = [...new Set([appId, startupWmClass].filter(Boolean))];
+        if (!identifiers.length)
+            return null;
+
+        return {
+            name: displayName || identifiers[0],
+            icon: appInfo.get_icon() || null,
+            primaryIdentifier: identifiers[0],
+            identifiers,
+            searchText: `${displayName} ${identifiers.join(' ')}`.toLowerCase(),
+        };
     }
 
     _resolveSourcePresentation(entry, appCatalog, _) {
@@ -676,11 +664,11 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
     }
 
     _syncInstalledAppPicker(pickerUi, settings, appCatalog, _) {
-        const query = pickerUi.searchRow?.text ?? '';
+        const query = pickerUi.searchRow.text || '';
         const matches = new Set(this._matchInstalledApps(appCatalog, query));
         const selected = new Set(getSensitiveSources(settings));
         const sensitiveEnabled = settings.get_boolean(ENABLE_SENSITIVE_SOURCES_KEY);
-        const rows = pickerUi.listGroup?._cd?.appRows ?? [];
+        const rows = pickerUi.listGroup._cd.appRows || [];
 
         for (const row of rows) {
             const bag = row._cd;
@@ -727,7 +715,7 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
 
         removeBtn.connect('clicked', () => {
             const resolvedApp = appCatalog.byIdentifier.get(entry);
-            const identifiersToRemove = new Set(resolvedApp?.identifiers ?? [entry]);
+            const identifiersToRemove = new Set(resolvedApp ? resolvedApp.identifiers : [entry]);
             settings.set_strv(
                 SENSITIVE_SOURCES_KEY,
                 getSensitiveSources(settings).filter(source => !identifiersToRemove.has(source))
@@ -796,7 +784,7 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
         sensitiveUi.detectRow.sensitive = sensitiveEnabled;
         sensitiveUi.detectButton.sensitive = sensitiveEnabled;
         sensitiveUi.fallbackNavRow.sensitive = sensitiveEnabled;
-        for (const row of sensitiveUi.listGroup?._cd?.appRows ?? []) {
+        for (const row of sensitiveUi.listGroup._cd.appRows || []) {
             row.sensitive = sensitiveEnabled;
             row.activatable = sensitiveEnabled && !row._cd.isAdded;
         }
@@ -805,13 +793,13 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
         sensitiveUi.feedbackRow.sensitive = sensitiveEnabled;
 
         const groupBag = sensitiveUi.group._cd;
-        for (const row of groupBag?.sourceRows ?? []) {
+        for (const row of groupBag.sourceRows || []) {
             row.sensitive = sensitiveEnabled;
             row.visible = sensitiveEnabled;
         }
 
         sensitiveUi.infoRow.visible = !sensitiveEnabled;
-        sensitiveUi.emptyRow.visible = sensitiveEnabled && (groupBag?.sourceRows ?? []).length === 0;
+        sensitiveUi.emptyRow.visible = sensitiveEnabled && (groupBag.sourceRows || []).length === 0;
     }
 
     _setFeedback(row, message) {
@@ -820,7 +808,7 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
     }
 
     _syncDetectionCaptureUi(settings, sensitiveUi, _) {
-        const detecting = settings.get_boolean?.(DETECT_WINDOW_MODE_KEY);
+        const detecting = settings.get_boolean(DETECT_WINDOW_MODE_KEY);
         sensitiveUi.detectButton.label = detecting ? _('Cancel') : _('Detect');
         sensitiveUi.detectButton.tooltip_text = detecting ?
             _('Cancel focused-window detection') :
@@ -835,7 +823,7 @@ export default class ClipboardDecayPreferences extends ExtensionPreferences {
     }
 
     _applyDetectedWindowId(settings, sensitiveUi, _) {
-        const detected = normalizeId(settings.get_string?.(DETECTED_WINDOW_ID_KEY) ?? '');
+        const detected = normalizeId(settings.get_string(DETECTED_WINDOW_ID_KEY) || '');
         if (!detected)
             return;
 
