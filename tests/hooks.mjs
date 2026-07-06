@@ -60,6 +60,13 @@ const MOCK_MODULES = {
         });
     `,
 
+    'gi://GObject': `
+        export default new Proxy({}, {
+            get(_, prop) { return globalThis.__mocks.GObject[prop]; },
+            set(_, prop, val) { globalThis.__mocks.GObject[prop] = val; return true; },
+        });
+    `,
+
     'resource:///org/gnome/shell/ui/main.js': `
         // Main.panel must proxy to current globalThis.__mocks.panel
         export const panel = new Proxy({}, {

@@ -42,6 +42,13 @@ export class MockSelection {
         this._handlers.delete(id);
     }
 
+    connectObject(signal, handler, bag) {
+        const id = this.connect(signal, handler);
+        if (bag && bag._trackConnection)
+            bag._trackConnection(this, id);
+        return id;
+    }
+
     /** Test helper: emit owner-changed to all registered handlers. */
     emitOwnerChanged(type, source) {
         for (const {signal, handler} of this._handlers.values()) {
@@ -98,6 +105,13 @@ export class MockSettings {
         return id;
     }
 
+
+    connectObject(signal, handler, bag) {
+        const id = this.connect(signal, handler);
+        if (bag && bag._trackConnection)
+            bag._trackConnection(this, id);
+        return id;
+    }
     disconnect(id) {
         this._handlers.delete(id);
     }
@@ -605,6 +619,13 @@ export class MockDisplay {
         return id;
     }
 
+    connectObject(signal, handler, bag) {
+        const id = this.connect(signal, handler);
+        if (bag && bag._trackConnection)
+            bag._trackConnection(this, id);
+        return id;
+    }
+
     disconnect(id) {
         this._handlers.delete(id);
     }
@@ -618,6 +639,28 @@ export class MockDisplay {
             if (signal === 'notify::focus-window')
                 handler(this);
         }
+    }
+}
+
+
+/**
+ * Mock GObject.Object — minimal implementation for connectObject/disconnectObject
+ * signal bag pattern.
+ */
+export class MockGObject {
+    constructor() {
+        this._trackedConnections = [];
+    }
+
+    /** Called by mocks' connectObject() to register the emitter+handlerId. */
+    _trackConnection(emitter, handlerId) {
+        this._trackedConnections.push({emitter, handlerId});
+    }
+
+    disconnectObject() {
+        for (const {emitter, handlerId} of this._trackedConnections)
+            emitter.disconnect(handlerId);
+        this._trackedConnections = [];
     }
 }
 
@@ -729,6 +772,9 @@ export function createMocks(settingsDefaults) {
             AppInfo: {
                 get_all: () => globalThis.__mocks.appInfos,
             },
+        },
+        GObject: {
+            Object: MockGObject,
         },
         Adw: {
             AboutDialog: MockAboutDialog,
